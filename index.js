@@ -11,10 +11,11 @@
  *
  * The model route is never taken from the request body: it is the plugin's own
  * `provider`/`model` configuration, or the profile's default model selection
- * (`agentDefaultModel`). The route is fenced by `connection.requestRejection`
- * so only the authenticated Harness page can call it, and it is POST-only so a
- * cross-site form cannot reach it. Nothing is written to a Session log: a
- * rewrite is a UI convenience, not a turn of its own.
+ * (`agentDefaultModel`). WebServer admits the route before this handler and
+ * enforces its explicit `auth: 'required'` policy, so only the authenticated
+ * Harness page can call it; it is POST-only so a cross-site form cannot reach
+ * it. Nothing is written to a Session log: a rewrite is a UI convenience, not
+ * a turn of its own.
  * @module dsh-prompt-optimizer
  */
 import {
@@ -26,7 +27,7 @@ import {
   resolveSettings,
 } from './optimize.js'
 
-export const inject = ['webServer', 'connection']
+export const inject = ['webServer']
 
 /** Route family; the method name is the path segment after it. */
 const API_PREFIX = '/prompt-optimizer/api'
@@ -91,8 +92,8 @@ async function readJsonBody(req) {
 
 /**
  * Mount the route and the one operation it exposes.
- * @param {object} ctx - host plugin context (`webServer`, `connection`, and the
- * optional `llm`/`agentDefaultModel` services read through `ctx.get`).
+ * @param {object} ctx - host plugin context (`webServer` and the optional
+ * `llm`/`agentDefaultModel` services read through `ctx.get`).
  * @param {unknown} [config] - the Loader row's configuration.
  */
 export function apply(ctx, config = {}) {
@@ -139,25 +140,13 @@ export function apply(ctx, config = {}) {
     },
   }
 
-  /** Connection owns deployment trust and authentication for browser routes. */
-  const admits = (req) => {
-    try {
-      return ctx.connection.requestRejection(req) === undefined
-    } catch {
-      return false
-    }
-  }
-
   ctx.effect(
     () =>
       ctx.webServer.register({
         kind: 'prefix',
         path: API_PREFIX,
+        auth: 'required',
         handler: async (req, res) => {
-          if (!admits(req)) {
-            writeFailure(res, 403, 'forbidden', 'forbidden')
-            return
-          }
           if (req.method !== 'POST') {
             writeFailure(res, 405, 'method-not-allowed', 'POST required')
             return

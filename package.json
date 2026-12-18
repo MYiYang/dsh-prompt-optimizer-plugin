@@ -1,6 +1,6 @@
 {
   "name": "dsh-prompt-optimizer-plugin",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Adds one icon button to the DSH composer that rewrites the prompt you typed into a clearer, more complete request without changing what you asked for.",
   "type": "module",
   "exports": {

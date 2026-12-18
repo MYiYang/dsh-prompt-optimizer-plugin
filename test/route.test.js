@@ -51,9 +51,6 @@ function createHarness(options = {}) {
       }
       return undefined
     },
-    connection: {
-      requestRejection: () => (options.forbidden === true ? 403 : undefined),
-    },
     webServer: {
       register(candidate) {
         if (candidate.kind === 'prefix' && candidate.path === '/prompt-optimizer/api') apiRoute = candidate
@@ -64,9 +61,11 @@ function createHarness(options = {}) {
   }
   apply(ctx, options.config)
   assert.notEqual(apiRoute, undefined, 'apply must register the /prompt-optimizer/api route')
+  assert.equal(apiRoute.auth, 'required', 'WebServer must own route authentication')
 
   return {
     record,
+    auth: apiRoute.auth,
     async request(method, pathname, body, rawBody) {
       const chunks = rawBody !== undefined ? [Buffer.from(rawBody, 'utf8')] : body === undefined ? [] : [Buffer.from(JSON.stringify(body), 'utf8')]
       const req = {
@@ -205,13 +204,9 @@ test('describe reports the effective route and limits', async () => {
   })
 })
 
-test('the route is trust-fenced, POST-only, and rejects unknown methods', async () => {
-  const forbidden = createHarness({ forbidden: true })
-  const denied = await forbidden.request('POST', '/prompt-optimizer/api/optimize', { text: 'draft' })
-  assert.equal(denied.status, 403)
-  assert.equal(denied.json.error.code, 'forbidden')
-
+test('the route delegates authentication to WebServer, is POST-only, and rejects unknown methods', async () => {
   const harness = createHarness()
+  assert.equal(harness.auth, 'required')
   const get = await harness.request('GET', '/prompt-optimizer/api/optimize')
   assert.equal(get.status, 405)
   const unknown = await harness.request('POST', '/prompt-optimizer/api/remove', { text: 'draft' })

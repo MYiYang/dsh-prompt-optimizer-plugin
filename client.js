@@ -287,6 +287,9 @@ window.__ModuleLoader__.load({
     /** Placeholder hook used only when the slot supplies no `useInput`. */
     const noInput = () => undefined
 
+    /** Submission freezes the editor while the Host accepts or runs the attempt. */
+    const isLockedPhase = phase => phase === 'submitting' || phase === 'adjudicating' || phase === 'sending'
+
     /**
      * Build the button component for one client context.
      * @param {object} locale - the Client locale service.
@@ -297,11 +300,11 @@ window.__ModuleLoader__.load({
       return function PromptOptimizeButton(props) {
         useLocaleRefresh(locale)
         const useInput = typeof props.useInput === 'function' ? props.useInput : noInput
-        const draft = useInput(state => state.draft)
-        const draftRev = useInput(state => state.draftRev)
-        const phase = useInput(state => state.phase)
-        const chipCount = useInput(state => state.occurrences.length)
-        const hasClaim = useInput(state => state.claim !== undefined)
+        const draft = useInput(state => state?.draft)
+        const draftRev = useInput(state => state?.draftRev)
+        const phase = useInput(state => state?.phase)
+        const chipCount = useInput(state => state?.occurrences?.length)
+        const hasClaim = useInput(state => state?.claim !== undefined)
         const actions = props.inputActions
         const [busy, setBusy] = React.useState(false)
         const [status, setStatus] = React.useState('')
@@ -309,8 +312,8 @@ window.__ModuleLoader__.load({
 
         // The click captures the draft; the answer is applied only if the editor
         // still holds that same revision when the model returns.
-        const latest = React.useRef({ draft, draftRev })
-        latest.current = { draft, draftRev }
+        const latest = React.useRef({ draft, draftRev, phase })
+        latest.current = { draft, draftRev, phase }
         const mounted = React.useRef(true)
         const flash = React.useRef(0)
 
@@ -336,7 +339,7 @@ window.__ModuleLoader__.load({
 
         const text = typeof draft === 'string' ? draft : ''
         const hasText = text.trim() !== ''
-        const locked = phase === 'submitting' || phase === 'adjudicating'
+        const locked = isLockedPhase(phase)
         const carriesReferences = (typeof chipCount === 'number' && chipCount > 0) || hasClaim === true
         const canSetDraft = actions !== null && typeof actions === 'object' && typeof actions.setDraft === 'function'
 
@@ -361,6 +364,11 @@ window.__ModuleLoader__.load({
               }
               if (latest.current.draftRev !== snapshot.draftRev) {
                 // The user kept editing: keep their text, say so, drop the answer.
+                showState('changed')
+                return
+              }
+              if (isLockedPhase(latest.current.phase)) {
+                // Submission can start without changing draftRev; never write into a frozen editor.
                 showState('changed')
                 return
               }
